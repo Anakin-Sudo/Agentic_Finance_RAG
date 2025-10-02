@@ -1,0 +1,81 @@
+"""
+Configuration for Agentic Finance RAG.
+
+This file contains non‑secret default values for the system. You
+should override these values by setting environment variables or by
+creating a ``secrets.json`` file (see ``secrets_template.json``).
+"""
+
+# OpenAI API key for embeddings and GPT models. Leave blank to use
+# fallback summarisation and zero embeddings. You can also set
+# OPENAI_API_KEY as an environment variable.
+openai_api_key: ""
+
+# Azure Blob Storage connection string used to upload and download
+# persisted indexes. The index will be stored in the container named
+# below.
+azure_blob_connection_string: ""
+
+# Name of the container in Azure Blob Storage where the FAISS index
+# files will be uploaded. The ingestion pipeline will create this
+# container if it does not exist.
+azure_blob_container: "finance-rag-index"
+
+# Local path (inside the container) where the FAISS index files are
+# persisted. When running via docker-compose this path is mounted
+# from the ``index_data`` volume.
+faiss_index_path: "/data/faiss.index"
+
+# Dimensionality of the embedding model used. For OpenAI's
+# text-embedding-3-small this should be 1536.
+embedding_dim: 1536
+
+# Type of vector store to use. Supported values:
+# ``faiss`` for a local FAISS index. Other values such as
+# ``cognitive_search`` or ``pinecone`` can be added in the future
+# without changing application code. When switching to a cloud
+# service you may need to supply additional connection details in
+# the secrets file or environment.
+vector_store_type: "faiss"
+
+# Retrieval parameters determine how many document chunks are
+# returned from the vector store and the distance metric used
+# during similarity search. Increase ``top_k`` to include more
+# context at the cost of longer responses. Supported metrics
+# depend on the underlying vector store; ``l2`` is appropriate
+# for FAISS IndexFlatL2.
+retrieval:
+  top_k: 5
+  metric: "l2"
+
+# FinOps cost control settings. If you wish to limit the maximum
+# spend on embeddings or completions you can set these values to
+# numeric thresholds. When ``null`` (the default) no limit is
+# enforced. Cost tracking is implemented in the ingestion and
+# serving layers and reported via logging and MLflow.
+finops:
+  max_embedding_cost_usd: null
+  max_completion_cost_usd: null
+
+# Connection string or URL for Redis. This cache is used to store
+# query results and reduce repeated embedding and completion costs.
+# Use the form ``redis://host:port/db``. When running via the provided
+# docker-compose file this should point at the ``redis`` service.
+redis_url: "redis://redis:6379/0"
+
+# Time‑to‑live for cached query results in seconds. Set to ``null``
+# to disable expiry. A reasonable default of one day (86400 seconds)
+# helps ensure stale answers are eventually refreshed.
+query_cache_ttl: 86400
+
+# Cost model for OpenAI API usage. These values specify the cost per
+# 1 000 tokens for embeddings and completions. They are only used
+# for estimating cost and can be adjusted to match current pricing.
+costs:
+  embedding_per_1k_tokens: 0.0001
+  completion_per_1k_tokens: 0.002
+
+# MLflow tracking URI. The mlops scripts will log metrics and
+# parameters here. When using the provided docker-compose file this
+# points at the ``mlflow`` service.
+mlflow_tracking_uri: "http://mlflow:5000"

@@ -1,0 +1,65 @@
+FROM python:3.10-slim
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+# Install system dependencies for PDF parsing and OCR. Ghostscript and
+# libgl are required by camelot and OpenCV; tesseract-ocr provides the
+# OCR engine. libpoppler and fonts are needed for pdfplumber.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender1 \
+    tesseract-ocr \
+    poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create working directory
+WORKDIR /app
+
+# Copy project files into the container
+# The refactored project exposes its FastAPI application under
+# ``app/`` and shares common utilities under ``utils/``. Ingestion
+# scripts reside in ``ingestion/`` and MLOps artefacts in ``mlops/``.
+COPY app /app/app
+COPY utils /app/utils
+COPY ingestion /app/ingestion
+COPY mlops /app/mlops
+COPY config /app/config
+
+# Install Python dependencies. We group heavy dependencies to
+# leverage Docker layer caching.
+RUN pip install --no-cache-dir --upgrade pip
+RUN pip install --no-cache-dir \
+    fastapi \
+    uvicorn[standard] \
+    pydantic \
+    python-multipart \
+    faiss-cpu==1.7.4 \
+    numpy \
+    pandas \
+    pdfplumber \
+    pytesseract \
+    pillow \
+    tabula-py \
+    openai \
+    langchain \
+    mlflow \
+    azure-monitor-query \
+    azure-identity \
+    azure-storage-blob \
+    pyyaml \
+    requests \
+    redis
+
+# Expose the port FastAPI will listen on
+EXPOSE 8000
+
+# Command to run the FastAPI application. We point uvicorn at the
+# ``app.main`` module which defines the FastAPI instance. The
+# application will read its configuration from ``config/config.yaml``
+# via the utils.config_loader.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

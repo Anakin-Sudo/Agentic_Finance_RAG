@@ -1,0 +1,58 @@
+version: "3.9"
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend
+    container_name: finance_rag_backend
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - AZURE_BLOB_CONNECTION_STRING=${AZURE_BLOB_CONNECTION_STRING}
+      - FAISS_INDEX_PATH=/data/faiss.index
+      - EMBEDDING_DIM=1536
+      - AZURE_BLOB_CONTAINER=${AZURE_BLOB_CONTAINER}
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      # Redis connection string for caching queries. Defaults to local
+      # redis service within the compose network. Users can override
+      # REDIS_URL in a .env file or via environment variables.
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+    volumes:
+      - index_data:/data
+      - ../config:/app/config:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      - mlflow
+      - redis
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.frontend
+    container_name: finance_rag_frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+  mlflow:
+    image: mlflow/mlflow:latest
+    container_name: mlflow
+    environment:
+      - MLFLOW_TRACKING_URI=http://0.0.0.0:5000
+    ports:
+      - "5000:5000"
+    command: mlflow server --host 0.0.0.0 --backend-store-uri sqlite:///mlflow.db --default-artifact-root /mlflow/artifacts
+    volumes:
+      - mlflow_data:/mlflow
+
+  # Redis cache service used by the backend to store query results
+  redis:
+    image: redis:7
+    container_name: finance_rag_redis
+    ports:
+      - "6379:6379"
+
+volumes:
+  index_data:
+  mlflow_data:

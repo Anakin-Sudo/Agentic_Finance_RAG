@@ -1,0 +1,54 @@
+# Azure ML pipeline definition for retraining embeddings and prompts
+#
+# This YAML file is meant to be submitted to Azure ML via the CLI or
+# the Python SDK. It defines a multi‑step pipeline that monitors the
+# production RAG system for drift, triggers an ingestion of new
+# documents, recomputes embeddings using the latest OpenAI model and
+# updates the FAISS index stored in Azure Blob Storage. You will need
+# to adjust compute targets, environment references and data inputs to
+# match your Azure subscription.
+
+$schema: https://azuremlschemas.azureedge.net/latest/pipelineJob.schema.json
+type: pipeline
+description: Retrain embeddings and update vector index for Agentic Finance RAG
+display_name: finance_rag_retrain_pipeline
+experiment_name: finance_rag_retrain
+compute: azureml:cpu-cluster
+
+inputs:
+  raw_data_path:
+    type: uri_folder
+    description: Path to newly ingested raw PDF documents in Blob Storage
+  preprocessed_data_path:
+    type: uri_folder
+    description: Path to store preprocessed chunks
+  index_output_path:
+    type: uri_folder
+    description: Path to write the new FAISS index
+
+jobs:
+  preprocess:
+    type: command
+    description: Extract and chunk text from PDFs
+    code: ../ingestion
+    command: >-
+      python preprocess.py --input ${{inputs.raw_data_path}} --output ${{inputs.preprocessed_data_path}}
+    environment: azureml:financerag-env@latest
+  build_index:
+    type: command
+    description: Compute embeddings and build FAISS index
+    code: ../ingestion
+    command: >-
+      python build_index.py --input-dir ${{inputs.preprocessed_data_path}} --output ${{inputs.index_output_path}}
+    environment: azureml:financerag-env@latest
+    inputs:
+      preprocessed_data_path: ${{jobs.preprocess.outputs.preprocessed_data_path}}
+  register_index:
+    type: command
+    description: Upload the FAISS index to Azure Blob Storage
+    code: ../mlops
+    command: >-
+      python upload_index.py --index-path ${{inputs.index_output_path}} --container-name finance-rag-index
+    environment: azureml:financerag-env@latest
+    inputs:
+      index_output_path: ${{jobs.build_index.outputs.index_output_path}}
